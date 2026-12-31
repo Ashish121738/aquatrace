@@ -1,0 +1,83 @@
+import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { Prisma } from '@aquatrace/db';
+import type { ApiErrorResponse } from '@aquatrace/types';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
+
+function createHostCapture() {
+  let capturedStatus = 0;
+  let capturedBody: ApiErrorResponse | undefined;
+
+  const host = {
+    switchToHttp: () => ({
+      getResponse: () => ({
+        status: (code: number) => {
+          capturedStatus = code;
+          return {
+            json: (body: ApiErrorResponse) => {
+              capturedBody = body;
+            },
+          };
+        },
+      }),
+    }),
+  } as unknown as ArgumentsHost;
+
+  return {
+    host,
+    getStatus: () => capturedStatus,
+    getBody: () => capturedBody,
+  };
+}
+
+describe('HttpExceptionFilter', () => {
+  const filter = new HttpExceptionFilter();
+
+  it('formats HttpException into standardized ApiErrorResponse', () => {
+    const capture = createHostCapture();
+    filter.catch(
+      new HttpException({ code: 'NOT_FOUND', message: 'Site missing' }, HttpStatus.NOT_FOUND),
+      capture.host,
+    );
+
+    expect(capture.getStatus()).toBe(404);
+    expect(capture.getBody()).toMatchObject({
+      success: false,
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Site missing',
+    });
+  });
+
+  it('maps ZodError to 400 VALIDATION_ERROR', () => {
+    const capture = createHostCapture();
+    const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: 'bad' });
+    if (parsed.success) throw new Error('Expected failure');
+
+    filter.catch(parsed.error, capture.host);
+    expect(capture.getStatus()).toBe(400);
+    expect(capture.getBody()?.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('maps Prisma P2002 to 409 UNIQUE_CONSTRAINT_VIOLATION', () => {
+    const capture = createHostCapture();
+    const err = new Prisma.PrismaClientKnownRequestError('Unique failed', {
+      code: 'P2002',
+      clientVersion: '6.19.3',
+    });
+
+    filter.catch(err, capture.host);
+    expect(capture.getStatus()).toBe(409);
+    expect(capture.getBody()?.code).toBe('UNIQUE_CONSTRAINT_VIOLATION');
+  });
+
+  it('sanitizes unexpected errors as 500 INTERNAL_SERVER_ERROR', () => {
+    const capture = createHostCapture();
+    filter.catch(new Error('sensitive internal detail'), capture.host);
+
+    expect(capture.getStatus()).toBe(500);
+    expect(capture.getBody()?.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(capture.getBody()?.message).not.toContain('sensitive');
+  });
+});

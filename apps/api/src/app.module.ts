@@ -1,10 +1,38 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { EnvModule, APP_ENV } from './config/env.module';
+import type { AppEnv } from './config/env.schema';
+import { OrganizationsModule } from './organizations/organizations.module';
+import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
-  imports: [],
+  imports: [
+    EnvModule,
+    PrismaModule,
+    ThrottlerModule.forRootAsync({
+      inject: [APP_ENV],
+      useFactory: (env: AppEnv) => [
+        {
+          ttl: env.AUTH_RATE_LIMIT_TTL_MS,
+          limit: env.AUTH_RATE_LIMIT_MAX,
+        },
+      ],
+    }),
+    AuthModule,
+    OrganizationsModule,
+  ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+  ],
 })
 export class AppModule {}

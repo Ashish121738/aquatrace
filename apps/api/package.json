@@ -6,22 +6,34 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main",
-    "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@aquatrace/db": "workspace:*",
     "@aquatrace/types": "workspace:*",
     "@nestjs/common": "^11.0.12",
     "@nestjs/core": "^11.0.12",
     "@nestjs/platform-express": "^11.0.12",
+    "@nestjs/throttler": "^6.4.0",
+    "argon2": "^0.43.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
     "@aquatrace/config": "workspace:*",
     "@nestjs/cli": "^11.0.5",
+    "@nestjs/testing": "^11.0.12",
+    "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.13.10",
+    "@types/supertest": "^6.0.3",
     "eslint": "^9.22.0",
-    "typescript": "^5.8.2"
+    "supertest": "^7.1.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
   }
 }
