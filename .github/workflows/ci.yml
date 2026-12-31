@@ -10,6 +10,8 @@ jobs:
   js-ts:
     name: TypeScript / Node (web, api, packages)
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://aquatrace:aquatrace_ci@localhost:5432/aquatrace?schema=public
 
     services:
       postgres:
@@ -47,7 +49,10 @@ jobs:
       - name: Production dependency audit (critical)
         run: pnpm audit --prod --audit-level=critical
 
-      - name: Production dependency audit (advisory)
+      # Temporary advisory exception: GHSA-mrhx-c7xc-m3w5 (zod <4.6.6) requires a breaking
+      # Zod v4 migration; zod-to-json-schema@3.24.0 declares peerDependencies.zod="^3.24.1".
+      # Mitigated at HTTP boundary by JSON_BODY_LIMIT (100kb) and .max() collection bounds.
+      - name: Production dependency audit (high - advisory)
         run: pnpm audit --prod --audit-level=high
         continue-on-error: true
 
@@ -58,8 +63,6 @@ jobs:
         run: pnpm --filter @aquatrace/db db:generate
 
       - name: Deploy database migrations
-        env:
-          DATABASE_URL: postgresql://aquatrace:aquatrace_ci@localhost:5432/aquatrace?schema=public
         run: pnpm --filter @aquatrace/db db:migrate:deploy
 
       - name: Format check
@@ -73,7 +76,6 @@ jobs:
 
       - name: Test (unit, DB integration, and API E2E)
         env:
-          DATABASE_URL: postgresql://aquatrace:aquatrace_ci@localhost:5432/aquatrace?schema=public
           REQUIRE_DB_TESTS: 'true'
         run: pnpm test
 
