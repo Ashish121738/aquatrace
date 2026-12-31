@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type ApiSuccessResponse,
   type CreateSensorBodyInput,
@@ -30,6 +31,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { TenantContext } from '../common/types/auth-request';
 import { SensorsService } from './sensors.service';
 
+@ApiTags('Sensors')
+@ApiBearerAuth('bearer')
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Forbidden' })
 @Controller('organizations/:organizationId')
 @UseGuards(TenantGuard, RolesGuard)
 export class SensorsController {

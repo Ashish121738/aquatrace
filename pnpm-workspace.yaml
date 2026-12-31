@@ -7,3 +7,8 @@ allowBuilds:
   argon2: true
   esbuild: true
   prisma: true
+  '@scarf/scarf': false
+overrides:
+  next>postcss: ^8.5.23
+  '@nestjs/swagger>lodash': ^4.18.1
+  '@nestjs/swagger>js-yaml': ^4.3.0

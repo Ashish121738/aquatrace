@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type ApiSuccessResponse,
   type IngestWaterReadingBodyInput,
@@ -31,6 +32,10 @@ interface ResponseStatusSetter {
   status(code: number): unknown;
 }
 
+@ApiTags('Readings')
+@ApiBearerAuth('bearer')
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Forbidden' })
 @Controller('organizations/:organizationId/readings')
 @UseGuards(TenantGuard, RolesGuard)
 export class ReadingsController {

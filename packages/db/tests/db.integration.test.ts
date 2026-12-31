@@ -2,6 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '../src';
 
 const hasDatabaseUrl = Boolean(process.env.DATABASE_URL);
+if (!hasDatabaseUrl && process.env.REQUIRE_DB_TESTS === 'true') {
+  throw new Error('REQUIRE_DB_TESTS=true but DATABASE_URL is not set.');
+}
 
 describe.skipIf(!hasDatabaseUrl)('PostgreSQL Schema & Tenant Isolation Integration', () => {
   const prisma = new PrismaClient();

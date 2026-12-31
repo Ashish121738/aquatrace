@@ -1,8 +1,10 @@
 import { Controller, Get, Inject } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { ApiInfoResponse, ServiceHealth } from '@aquatrace/types';
 import { AppService, type ReadinessResponse } from './app.service';
 import { Public } from './common/decorators/public.decorator';
 
+@ApiTags('System')
 @Public()
 @Controller()
 export class AppController {
@@ -19,6 +21,9 @@ export class AppController {
   }
 
   @Get('ready')
+  @ApiOperation({ summary: 'Database readiness probe' })
+  @ApiResponse({ status: 200, description: 'Database is reachable' })
+  @ApiResponse({ status: 503, description: 'Database unavailable' })
   async getReadiness(): Promise<ReadinessResponse> {
     return this.appService.getReadiness();
   }

@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type AddOrganizationMemberInput,
   AddOrganizationMemberSchema,
@@ -35,6 +36,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { AuthenticatedUser, TenantContext } from '../common/types/auth-request';
 import { OrganizationsService } from './organizations.service';
 
+@ApiTags('Organizations')
+@ApiBearerAuth('bearer')
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Forbidden' })
 @Controller('organizations')
 export class OrganizationsController {
   constructor(

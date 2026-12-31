@@ -1,7 +1,27 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { Prisma } from '@aquatrace/db';
 import type { ApiErrorResponse } from '@aquatrace/types';
 import { ZodError } from 'zod';
+import { ErrorMonitoringService } from '../observability/error-monitoring.service';
+import { sanitizeLogText } from '../observability/log-sanitizer';
+import { getRequestId } from '../observability/request-context';
+import { StructuredLoggerService } from '../observability/structured-logger.service';
+
+interface HttpRequestLike {
+  requestId?: string;
+  method?: string;
+  path?: string;
+  user?: { userId?: string };
+  tenant?: { organizationId?: string };
+}
 
 interface HttpResponseLike {
   status(code: number): { json(body: ApiErrorResponse): void };
@@ -9,21 +29,70 @@ interface HttpResponseLike {
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly fallbackLogger = new Logger(HttpExceptionFilter.name);
+
+  constructor(
+    @Optional() private readonly structuredLogger?: StructuredLoggerService,
+    @Optional() private readonly errorMonitoring?: ErrorMonitoringService,
+  ) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
+    const request =
+      typeof (ctx as { getRequest?: () => HttpRequestLike }).getRequest === 'function'
+        ? ctx.getRequest<HttpRequestLike>()
+        : undefined;
     const response = ctx.getResponse<HttpResponseLike>();
+    const requestId = request?.requestId ?? getRequestId();
 
     const { statusCode, code, message } = this.mapException(exception);
+
+    if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      this.logServerError(exception, requestId, request);
+      void this.errorMonitoring?.captureServerError({
+        exception,
+        statusCode,
+        code,
+        requestId,
+        method: request?.method,
+        path: request?.path,
+        userId: request?.user?.userId,
+        organizationId: request?.tenant?.organizationId,
+      });
+    }
 
     const payload: ApiErrorResponse = {
       success: false,
       statusCode,
       code,
       message,
+      ...(requestId ? { requestId } : {}),
       timestamp: new Date().toISOString(),
     };
 
     response.status(statusCode).json(payload);
+  }
+
+  private logServerError(exception: unknown, requestId?: string, request?: HttpRequestLike): void {
+    const err = exception instanceof Error ? exception : undefined;
+    const sanitizedMsg = err ? sanitizeLogText(err.message) : 'Unexpected non-Error exception';
+    const sanitizedStack = err?.stack ? sanitizeLogText(err.stack) : undefined;
+
+    if (this.structuredLogger) {
+      this.structuredLogger.writeEntry('error', {
+        context: HttpExceptionFilter.name,
+        requestId,
+        method: request?.method,
+        path: request?.path,
+        userId: request?.user?.userId,
+        organizationId: request?.tenant?.organizationId,
+        message: sanitizedMsg,
+        ...(sanitizedStack ? { trace: sanitizedStack } : {}),
+      });
+      return;
+    }
+
+    this.fallbackLogger.error(sanitizedMsg, sanitizedStack);
   }
 
   private mapException(exception: unknown): {
@@ -33,6 +102,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
   } {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
+      if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+        return {
+          statusCode,
+          code: this.defaultCodeForStatus(statusCode),
+          message: 'An unexpected internal error occurred.',
+        };
+      }
+
       const body = exception.getResponse();
 
       if (typeof body === 'string') {
@@ -71,6 +148,30 @@ export class HttpExceptionFilter implements ExceptionFilter {
           .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
           .join('; '),
       };
+    }
+
+    if (exception instanceof Error) {
+      const httpLike = exception as Error & { status?: unknown; statusCode?: unknown };
+      const rawStatus =
+        typeof httpLike.statusCode === 'number'
+          ? httpLike.statusCode
+          : typeof httpLike.status === 'number'
+            ? httpLike.status
+            : undefined;
+      if (rawStatus === HttpStatus.PAYLOAD_TOO_LARGE) {
+        return {
+          statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Request payload exceeds the allowed size limit.',
+        };
+      }
+      if (rawStatus === HttpStatus.BAD_REQUEST) {
+        return {
+          statusCode: HttpStatus.BAD_REQUEST,
+          code: 'BAD_REQUEST',
+          message: 'Malformed request payload.',
+        };
+      }
     }
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
@@ -118,6 +219,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
         return 'CONFLICT';
       case HttpStatus.TOO_MANY_REQUESTS:
         return 'TOO_MANY_REQUESTS';
+      case HttpStatus.INTERNAL_SERVER_ERROR:
+        return 'INTERNAL_SERVER_ERROR';
       case HttpStatus.SERVICE_UNAVAILABLE:
         return 'SERVICE_UNAVAILABLE';
       default:

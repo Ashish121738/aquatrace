@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type ApiSuccessResponse,
   type CreateTraceEventBodyInput,
@@ -16,6 +17,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { TenantContext } from '../common/types/auth-request';
 import { TraceEventsService } from './trace-events.service';
 
+@ApiTags('Trace Events')
+@ApiBearerAuth('bearer')
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Forbidden' })
 @Controller('organizations/:organizationId/trace-events')
 @UseGuards(TenantGuard, RolesGuard)
 export class TraceEventsController {

@@ -27,6 +27,13 @@ export const ApiInfoResponseSchema = z.object({
 });
 export type ApiInfoResponse = z.infer<typeof ApiInfoResponseSchema>;
 
+export const ReadinessResponseSchema = z.object({
+  status: z.literal('ok'),
+  database: z.literal('up'),
+  timestamp: IsoDateTimeSchema,
+});
+export type ReadinessResponseDto = z.infer<typeof ReadinessResponseSchema>;
+
 export const PaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -61,6 +68,7 @@ export const ApiErrorResponseSchema = z.object({
   statusCode: z.number().int().min(400).max(599),
   code: z.string().min(1),
   message: z.string().min(1),
+  requestId: z.string().min(1).optional(),
   timestamp: IsoDateTimeSchema,
 });
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;

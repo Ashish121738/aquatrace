@@ -1,15 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  HttpCode,
-  HttpStatus,
-  Inject,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Inject, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type ApiSuccessResponse,
   type AuthSessionResponse,
@@ -23,18 +13,22 @@ import {
   RegisterSchema,
   type User,
 } from '@aquatrace/types';
+import { AuthRateLimit } from '../common/decorators/auth-rate-limit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { AuthenticatedUser } from '../common/types/auth-request';
 import { AuthService } from './auth.service';
 
+@ApiTags('Auth')
+@ApiResponse({ status: 400, description: 'Validation error' })
+@ApiResponse({ status: 429, description: 'Rate limit exceeded' })
 @Controller('auth')
 export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Post('register')
   @Header('Cache-Control', 'no-store')
   async register(
@@ -49,7 +43,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -65,7 +59,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @AuthRateLimit()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -80,6 +74,7 @@ export class AuthController {
     };
   }
 
+  @ApiBearerAuth('bearer')
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -95,6 +90,7 @@ export class AuthController {
     };
   }
 
+  @ApiBearerAuth('bearer')
   @Get('me')
   async me(@CurrentUser() user: AuthenticatedUser): Promise<ApiSuccessResponse<User>> {
     const data = await this.authService.getMe(user.userId);

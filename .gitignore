@@ -27,6 +27,7 @@ venv/
 
 # Logs & OS
 *.log
+output.txt
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store

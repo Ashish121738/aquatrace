@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   type Alert,
   type ApiSuccessResponse,
@@ -28,6 +29,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { TenantContext } from '../common/types/auth-request';
 import { AlertsService } from './alerts.service';
 
+@ApiTags('Alerts')
+@ApiBearerAuth('bearer')
+@ApiResponse({ status: 401, description: 'Unauthorized' })
+@ApiResponse({ status: 403, description: 'Forbidden' })
 @Controller('organizations/:organizationId/alerts')
 @UseGuards(TenantGuard, RolesGuard)
 export class AlertsController {

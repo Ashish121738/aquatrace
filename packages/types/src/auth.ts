@@ -57,6 +57,16 @@ export const LogoutRequestSchema = z.object({
 });
 export type LogoutRequest = z.infer<typeof LogoutRequestSchema>;
 
+export const LogoutResponseDataSchema = z.object({
+  loggedOut: z.literal(true),
+});
+export type LogoutResponseData = z.infer<typeof LogoutResponseDataSchema>;
+
+export const RemoveMemberResponseDataSchema = z.object({
+  removed: z.literal(true),
+});
+export type RemoveMemberResponseData = z.infer<typeof RemoveMemberResponseDataSchema>;
+
 export const AuthTokensSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
