@@ -198,6 +198,8 @@ export class OrganizationsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`;
+
       const target = await tx.organizationMember.findFirst({
         where: { id: memberId, organizationId },
       });
@@ -243,6 +245,8 @@ export class OrganizationsService {
     actorRole: MemberRole,
   ): Promise<{ removed: true }> {
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`;
+
       const target = await tx.organizationMember.findFirst({
         where: { id: memberId, organizationId },
       });

@@ -218,6 +218,14 @@ describe.skipIf(!hasDatabaseUrl)('Auth, RBAC & Organizations E2E', () => {
     expect(family2Res.status).toBe(200);
     const family2NextRefresh = family2Res.body.data.tokens.refreshToken as string;
 
+    // Third independent session (family 3) to verify concurrent race on family 2 only affects family 2
+    const login3Res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({
+      email,
+      password: 'StrongPassword!123',
+    });
+    expect(login3Res.status).toBe(200);
+    const family3Refresh = login3Res.body.data.tokens.refreshToken as string;
+
     // Concurrent refresh race on family2NextRefresh: only one succeeds
     const [raceA, raceB] = await Promise.all([
       request(app.getHttpServer())
@@ -229,6 +237,12 @@ describe.skipIf(!hasDatabaseUrl)('Auth, RBAC & Organizations E2E', () => {
     ]);
     const statuses = [raceA.status, raceB.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 401]);
+
+    // Family 3 must still be active
+    const family3Res = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: family3Refresh });
+    expect(family3Res.status).toBe(200);
   });
 
   it('handles logout and blocks disabled users across login, refresh, and access tokens', async () => {
@@ -385,17 +399,24 @@ describe.skipIf(!hasDatabaseUrl)('Auth, RBAC & Organizations E2E', () => {
     expect(removeLastOwner.status).toBe(409);
     expect(removeLastOwner.body.code).toBe('LAST_OWNER_PROTECTED');
 
-    // Once a second OWNER exists, the first OWNER can be demoted
+    // Once a second OWNER exists, concurrent demotion of both OWNERs must allow only one
     const promoteAdmin = await request(app.getHttpServer())
       .patch(`/api/v1/organizations/${orgId}/members/${adminMemberId}`)
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ role: 'OWNER' });
     expect(promoteAdmin.status).toBe(200);
 
-    const demoteFirstOwner = await request(app.getHttpServer())
-      .patch(`/api/v1/organizations/${orgId}/members/${ownerMember!.id}`)
-      .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ role: 'ADMIN' });
-    expect(demoteFirstOwner.status).toBe(200);
+    const [demoteOwner1, demoteOwner2] = await Promise.all([
+      request(app.getHttpServer())
+        .patch(`/api/v1/organizations/${orgId}/members/${ownerMember!.id}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ role: 'ADMIN' }),
+      request(app.getHttpServer())
+        .patch(`/api/v1/organizations/${orgId}/members/${adminMemberId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ role: 'ADMIN' }),
+    ]);
+    const demoteStatuses = [demoteOwner1.status, demoteOwner2.status].sort((a, b) => a - b);
+    expect(demoteStatuses).toEqual([200, 409]);
   });
 });
