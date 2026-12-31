@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aquatrace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aquatrace_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-aquatrace}
+    ports:
+      - '5432:5432'
+    volumes:
+      - aquatrace_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-aquatrace} -d ${POSTGRES_DB:-aquatrace}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - '4000:4000'
+    env_file:
+      - apps/api/.env.example
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '3000:3000'
+    env_file:
+      - apps/web/.env.example
+    depends_on:
+      - api
+
+  ml-service:
+    build:
+      context: ./apps/ml-service
+      dockerfile: Dockerfile
+    ports:
+      - '8000:8000'
+    env_file:
+      - apps/ml-service/.env.example
+
+volumes:
+  aquatrace_pgdata:

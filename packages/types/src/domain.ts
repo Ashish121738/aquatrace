@@ -1,0 +1,302 @@
+import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './common';
+
+// --- Enums ---
+
+export const OrganizationStatusSchema = z.enum(['ACTIVE', 'SUSPENDED', 'ARCHIVED']);
+export type OrganizationStatus = z.infer<typeof OrganizationStatusSchema>;
+
+export const SiteTypeSchema = z.enum([
+  'RESERVOIR',
+  'TREATMENT_PLANT',
+  'DISTRIBUTION_NODE',
+  'RIVER_STATION',
+  'WELL',
+]);
+export type SiteType = z.infer<typeof SiteTypeSchema>;
+
+export const SiteStatusSchema = z.enum(['ACTIVE', 'INACTIVE', 'MAINTENANCE']);
+export type SiteStatus = z.infer<typeof SiteStatusSchema>;
+
+export const WaterParameterSchema = z.enum([
+  'PH',
+  'TURBIDITY',
+  'DISSOLVED_OXYGEN',
+  'TEMPERATURE',
+  'CONDUCTIVITY',
+  'CHLORINE',
+  'TDS',
+]);
+export type WaterParameter = z.infer<typeof WaterParameterSchema>;
+
+export const WATER_PARAMETER_UNITS: Record<WaterParameter, readonly string[]> = {
+  PH: ['pH'],
+  TURBIDITY: ['NTU', 'FNU'],
+  DISSOLVED_OXYGEN: ['mg/L', '%'],
+  TEMPERATURE: ['C', 'F'],
+  CONDUCTIVITY: ['uS/cm', 'mS/cm'],
+  CHLORINE: ['mg/L', 'ppm'],
+  TDS: ['mg/L', 'ppm'],
+};
+
+export function isValidUnitForParameter(parameter: WaterParameter, unit: string): boolean {
+  return WATER_PARAMETER_UNITS[parameter].includes(unit);
+}
+
+export const SensorStatusSchema = z.enum(['ONLINE', 'OFFLINE', 'CALIBRATING', 'FAULT']);
+export type SensorStatus = z.infer<typeof SensorStatusSchema>;
+
+export const QualityFlagSchema = z.enum(['VALID', 'SUSPECT', 'INVALID']);
+export type QualityFlag = z.infer<typeof QualityFlagSchema>;
+
+export const ReadingSourceSchema = z.enum(['SENSOR', 'MANUAL_LAB', 'IMPORT']);
+export type ReadingSource = z.infer<typeof ReadingSourceSchema>;
+
+export const TraceEventTypeSchema = z.enum([
+  'INTAKE',
+  'TREATMENT',
+  'STORAGE',
+  'DISTRIBUTION',
+  'SAMPLE_COLLECTED',
+]);
+export type TraceEventType = z.infer<typeof TraceEventTypeSchema>;
+
+export const AlertSeveritySchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+export type AlertSeverity = z.infer<typeof AlertSeveritySchema>;
+
+export const AlertStatusSchema = z.enum(['OPEN', 'ACKNOWLEDGED', 'RESOLVED']);
+export type AlertStatus = z.infer<typeof AlertStatusSchema>;
+
+export const AlertSourceSchema = z.enum(['THRESHOLD_RULE', 'ML_SERVICE']);
+export type AlertSource = z.infer<typeof AlertSourceSchema>;
+
+// --- Organization ---
+
+export const OrganizationSchema = z.object({
+  id: UuidSchema,
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens'),
+  name: z.string().trim().min(2).max(120),
+  status: OrganizationStatusSchema,
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type Organization = z.infer<typeof OrganizationSchema>;
+
+export const CreateOrganizationSchema = OrganizationSchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  status: OrganizationStatusSchema.default('ACTIVE'),
+});
+export type CreateOrganizationInput = z.infer<typeof CreateOrganizationSchema>;
+
+export const UpdateOrganizationSchema = CreateOrganizationSchema.partial();
+export type UpdateOrganizationInput = z.infer<typeof UpdateOrganizationSchema>;
+
+// --- Monitoring Site ---
+
+export const MonitoringSiteSchema = z.object({
+  id: UuidSchema,
+  organizationId: UuidSchema,
+  code: z.string().trim().min(2).max(32),
+  name: z.string().trim().min(2).max(120),
+  siteType: SiteTypeSchema,
+  status: SiteStatusSchema,
+  region: z.string().trim().min(2).max(80),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  archivedAt: IsoDateTimeSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type MonitoringSite = z.infer<typeof MonitoringSiteSchema>;
+
+export const CreateMonitoringSiteSchema = MonitoringSiteSchema.omit({
+  id: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  status: SiteStatusSchema.default('ACTIVE'),
+});
+export type CreateMonitoringSiteInput = z.infer<typeof CreateMonitoringSiteSchema>;
+
+export const UpdateMonitoringSiteSchema = CreateMonitoringSiteSchema.omit({
+  organizationId: true,
+}).partial();
+export type UpdateMonitoringSiteInput = z.infer<typeof UpdateMonitoringSiteSchema>;
+
+// --- Sensor ---
+
+export const SensorSchema = z.object({
+  id: UuidSchema,
+  organizationId: UuidSchema,
+  siteId: UuidSchema,
+  serialNumber: z.string().trim().min(3).max(64),
+  parameter: WaterParameterSchema,
+  unit: z.string().trim().min(1).max(16),
+  status: SensorStatusSchema,
+  installedAt: IsoDateTimeSchema,
+  lastSeenAt: IsoDateTimeSchema.nullable(),
+  archivedAt: IsoDateTimeSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type Sensor = z.infer<typeof SensorSchema>;
+
+export const CreateSensorSchema = SensorSchema.omit({
+  id: true,
+  lastSeenAt: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+})
+  .extend({
+    status: SensorStatusSchema.default('ONLINE'),
+  })
+  .refine((data) => isValidUnitForParameter(data.parameter, data.unit), {
+    message: 'Unit is not valid for the selected water parameter',
+    path: ['unit'],
+  });
+export type CreateSensorInput = z.infer<typeof CreateSensorSchema>;
+
+export const UpdateSensorSchema = z
+  .object({
+    siteId: UuidSchema.optional(),
+    parameter: WaterParameterSchema.optional(),
+    unit: z.string().trim().min(1).max(16).optional(),
+    status: SensorStatusSchema.optional(),
+    lastSeenAt: IsoDateTimeSchema.nullable().optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.parameter && data.unit) {
+        return isValidUnitForParameter(data.parameter, data.unit);
+      }
+      return true;
+    },
+    {
+      message: 'Unit is not valid for the selected water parameter',
+      path: ['unit'],
+    },
+  );
+export type UpdateSensorInput = z.infer<typeof UpdateSensorSchema>;
+
+// --- Water Reading ---
+
+export const WaterReadingSchema = z.object({
+  id: UuidSchema,
+  organizationId: UuidSchema,
+  siteId: UuidSchema,
+  sensorId: UuidSchema.nullable(),
+  parameter: WaterParameterSchema,
+  value: z.number().finite(),
+  unit: z.string().trim().min(1).max(16),
+  qualityFlag: QualityFlagSchema,
+  source: ReadingSourceSchema,
+  idempotencyKey: z.string().trim().min(1).max(128).nullable(),
+  recordedAt: IsoDateTimeSchema,
+  ingestedAt: IsoDateTimeSchema,
+  archivedAt: IsoDateTimeSchema.nullable(),
+});
+export type WaterReading = z.infer<typeof WaterReadingSchema>;
+
+export const IngestWaterReadingSchema = WaterReadingSchema.omit({
+  id: true,
+  ingestedAt: true,
+  archivedAt: true,
+})
+  .extend({
+    sensorId: UuidSchema.nullable().default(null),
+    qualityFlag: QualityFlagSchema.default('VALID'),
+    source: ReadingSourceSchema.default('SENSOR'),
+    idempotencyKey: z.string().trim().min(1).max(128).nullable().default(null),
+  })
+  .refine((data) => isValidUnitForParameter(data.parameter, data.unit), {
+    message: 'Unit is not valid for the selected water parameter',
+    path: ['unit'],
+  });
+export type IngestWaterReadingInput = z.infer<typeof IngestWaterReadingSchema>;
+
+// --- Trace Event ---
+
+export const TraceEventSchema = z.object({
+  id: UuidSchema,
+  organizationId: UuidSchema,
+  batchCode: z.string().trim().min(3).max(64),
+  siteId: UuidSchema,
+  eventType: TraceEventTypeSchema,
+  volumeLiters: z.number().nonnegative().finite(),
+  notes: z.string().trim().max(500).nullable(),
+  occurredAt: IsoDateTimeSchema,
+  archivedAt: IsoDateTimeSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+export type TraceEvent = z.infer<typeof TraceEventSchema>;
+
+export const CreateTraceEventSchema = TraceEventSchema.omit({
+  id: true,
+  archivedAt: true,
+  createdAt: true,
+}).extend({
+  notes: z.string().trim().max(500).nullable().default(null),
+});
+export type CreateTraceEventInput = z.infer<typeof CreateTraceEventSchema>;
+
+// --- Alert ---
+
+export const AlertSchema = z.object({
+  id: UuidSchema,
+  organizationId: UuidSchema,
+  siteId: UuidSchema,
+  readingId: UuidSchema.nullable(),
+  severity: AlertSeveritySchema,
+  status: AlertStatusSchema,
+  source: AlertSourceSchema,
+  title: z.string().trim().min(3).max(160),
+  description: z.string().trim().min(3).max(1000),
+  detectedAt: IsoDateTimeSchema,
+  acknowledgedAt: IsoDateTimeSchema.nullable(),
+  resolvedAt: IsoDateTimeSchema.nullable(),
+  archivedAt: IsoDateTimeSchema.nullable(),
+  updatedAt: IsoDateTimeSchema,
+});
+export type Alert = z.infer<typeof AlertSchema>;
+
+export const CreateAlertSchema = AlertSchema.omit({
+  id: true,
+  status: true,
+  acknowledgedAt: true,
+  resolvedAt: true,
+  archivedAt: true,
+  updatedAt: true,
+}).extend({
+  readingId: UuidSchema.nullable().default(null),
+});
+export type CreateAlertInput = z.infer<typeof CreateAlertSchema>;
+
+export const UpdateAlertStatusSchema = z
+  .object({
+    status: AlertStatusSchema,
+    acknowledgedAt: IsoDateTimeSchema.nullable().optional(),
+    resolvedAt: IsoDateTimeSchema.nullable().optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.status === 'RESOLVED' && !data.resolvedAt) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'resolvedAt is required when setting alert status to RESOLVED',
+      path: ['resolvedAt'],
+    },
+  );
+export type UpdateAlertStatusInput = z.infer<typeof UpdateAlertStatusSchema>;
