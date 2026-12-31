@@ -12,7 +12,7 @@ async function bootstrap(): Promise<void> {
 
   configureApp(app, env);
 
-  await app.listen(env.PORT);
+  await app.listen(env.PORT, '0.0.0.0');
 }
 
 void bootstrap();

@@ -39,6 +39,7 @@ COPY --chown=node:node --from=builder /app/apps/api/package.json ./apps/api/pack
 COPY --chown=node:node --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --chown=node:node --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 USER node
+RUN node -e "require('./packages/db/dist'); require('./packages/types/dist'); require('./apps/api/dist/app.module');"
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 4000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"

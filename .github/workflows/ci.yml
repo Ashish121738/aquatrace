@@ -88,7 +88,19 @@ jobs:
       - name: Smoke test API Docker container (production mode with PostgreSQL TLS)
         run: |
           CERT_DIR=$(mktemp -d)
-          trap 'docker rm -f aquatrace-api-smoke aquatrace-pg-tls >/dev/null 2>&1 || true; docker network rm aquatrace-ci-net >/dev/null 2>&1 || true; rm -rf "$CERT_DIR"' EXIT
+          cleanup() {
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo "=== API Container Logs ==="
+              docker logs aquatrace-api-smoke 2>&1 || true
+              echo "=== PostgreSQL TLS Container Logs ==="
+              docker logs aquatrace-pg-tls 2>&1 || true
+            fi
+            docker rm -f aquatrace-api-smoke aquatrace-pg-tls >/dev/null 2>&1 || true
+            docker network rm aquatrace-ci-net >/dev/null 2>&1 || true
+            rm -rf "$CERT_DIR"
+          }
+          trap cleanup EXIT
           openssl req -new -x509 -days 1 -nodes -text -out "$CERT_DIR/server.crt" -keyout "$CERT_DIR/server.key" -subj "/CN=pg-tls"
           chmod 600 "$CERT_DIR/server.key"
           chmod 644 "$CERT_DIR/server.crt"
@@ -104,12 +116,13 @@ jobs:
             -c ssl=on \
             -c ssl_cert_file=/var/lib/postgresql/server.crt \
             -c ssl_key_file=/var/lib/postgresql/server.key
-          for i in $(seq 1 20); do
-            if docker exec aquatrace-pg-tls pg_isready -U aquatrace -d aquatrace >/dev/null 2>&1; then
+          for i in $(seq 1 30); do
+            if docker exec -e PGPASSWORD=aquatrace_ci -e PGSSLMODE=require aquatrace-pg-tls psql -h 127.0.0.1 -U aquatrace -d aquatrace -c "SELECT 1" >/dev/null 2>&1; then
               break
             fi
             sleep 1
           done
+          docker exec -e PGPASSWORD=aquatrace_ci -e PGSSLMODE=require aquatrace-pg-tls psql -h 127.0.0.1 -U aquatrace -d aquatrace -c "SELECT 1" >/dev/null
           docker run -d --name aquatrace-api-smoke --network aquatrace-ci-net \
             -p 127.0.0.1:4000:4000 \
             -e NODE_ENV=production \
@@ -122,6 +135,10 @@ jobs:
             aquatrace-api:ci
           test "$(docker exec aquatrace-api-smoke id -u)" = "1000"
           for i in $(seq 1 20); do
+            if ! docker inspect -f '{{.State.Running}}' aquatrace-api-smoke | grep -q true; then
+              echo "API container exited unexpectedly"
+              exit 1
+            fi
             if curl -fsS http://127.0.0.1:4000/health >/dev/null 2>&1; then
               break
             fi
