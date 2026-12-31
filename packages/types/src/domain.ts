@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoDateTimeSchema, UuidSchema } from './common';
+import { IsoDateTimeSchema, PaginationQuerySchema, UuidSchema } from './common';
 
 // --- Enums ---
 
@@ -127,10 +127,24 @@ export const CreateMonitoringSiteSchema = MonitoringSiteSchema.omit({
 });
 export type CreateMonitoringSiteInput = z.infer<typeof CreateMonitoringSiteSchema>;
 
-export const UpdateMonitoringSiteSchema = CreateMonitoringSiteSchema.omit({
+export const CreateMonitoringSiteBodySchema = CreateMonitoringSiteSchema.omit({
   organizationId: true,
-}).partial();
+});
+export type CreateMonitoringSiteBodyInput = z.infer<typeof CreateMonitoringSiteBodySchema>;
+
+export const UpdateMonitoringSiteSchema = CreateMonitoringSiteBodySchema.partial();
 export type UpdateMonitoringSiteInput = z.infer<typeof UpdateMonitoringSiteSchema>;
+
+export const ListSitesQuerySchema = PaginationQuerySchema.extend({
+  status: SiteStatusSchema.optional(),
+  siteType: SiteTypeSchema.optional(),
+  region: z.string().trim().min(1).max(80).optional(),
+  includeArchived: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+export type ListSitesQuery = z.infer<typeof ListSitesQuerySchema>;
 
 // --- Sensor ---
 
@@ -165,6 +179,55 @@ export const CreateSensorSchema = SensorSchema.omit({
     path: ['unit'],
   });
 export type CreateSensorInput = z.infer<typeof CreateSensorSchema>;
+
+export const CreateSensorBodySchema = SensorSchema.omit({
+  id: true,
+  organizationId: true,
+  siteId: true,
+  lastSeenAt: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+})
+  .extend({
+    status: SensorStatusSchema.default('ONLINE'),
+  })
+  .refine((data) => isValidUnitForParameter(data.parameter, data.unit), {
+    message: 'Unit is not valid for the selected water parameter',
+    path: ['unit'],
+  });
+export type CreateSensorBodyInput = z.infer<typeof CreateSensorBodySchema>;
+
+export const UpdateSensorBodySchema = z
+  .object({
+    parameter: WaterParameterSchema.optional(),
+    unit: z.string().trim().min(1).max(16).optional(),
+    status: SensorStatusSchema.optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.parameter && data.unit) {
+        return isValidUnitForParameter(data.parameter, data.unit);
+      }
+      return true;
+    },
+    {
+      message: 'Unit is not valid for the selected water parameter',
+      path: ['unit'],
+    },
+  );
+export type UpdateSensorBodyInput = z.infer<typeof UpdateSensorBodySchema>;
+
+export const ListSensorsQuerySchema = PaginationQuerySchema.extend({
+  siteId: UuidSchema.optional(),
+  parameter: WaterParameterSchema.optional(),
+  status: SensorStatusSchema.optional(),
+  includeArchived: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+export type ListSensorsQuery = z.infer<typeof ListSensorsQuerySchema>;
 
 export const UpdateSensorSchema = z
   .object({

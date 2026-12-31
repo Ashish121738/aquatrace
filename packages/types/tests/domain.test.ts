@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   ApiErrorResponseSchema,
   CreateAlertSchema,
+  CreateMonitoringSiteBodySchema,
   CreateMonitoringSiteSchema,
   CreateOrganizationSchema,
+  CreateSensorBodySchema,
   CreateSensorSchema,
   CreateTraceEventSchema,
   IngestWaterReadingSchema,
+  ListSensorsQuerySchema,
+  ListSitesQuerySchema,
   MlAnomalyRequestSchema,
   MlAnomalyResponseSchema,
   MlForecastRequestSchema,
@@ -16,6 +20,7 @@ import {
   UpdateAlertStatusSchema,
   UpdateMonitoringSiteSchema,
   UpdateOrganizationSchema,
+  UpdateSensorBodySchema,
   UpdateSensorSchema,
 } from '../src';
 
@@ -159,6 +164,28 @@ describe('AquaTrace domain schemas', () => {
 
     expect(UpdateSensorSchema.parse({ status: 'CALIBRATING' }).status).toBe('CALIBRATING');
     expect(() => UpdateSensorSchema.parse({ parameter: 'TURBIDITY', unit: 'pH' })).toThrow();
+
+    const bodySite = CreateMonitoringSiteBodySchema.parse({
+      code: 'RES-BODY',
+      name: 'Body Site',
+      siteType: 'RESERVOIR',
+      region: 'East',
+      latitude: 10,
+      longitude: 20,
+    });
+    expect(bodySite.status).toBe('ACTIVE');
+
+    const bodySensor = CreateSensorBodySchema.parse({
+      serialNumber: 'SN-BODY-1',
+      parameter: 'CHLORINE',
+      unit: 'ppm',
+      installedAt: NOW,
+    });
+    expect(bodySensor.status).toBe('ONLINE');
+
+    expect(UpdateSensorBodySchema.parse({ status: 'FAULT' }).status).toBe('FAULT');
+    expect(ListSitesQuerySchema.parse({ includeArchived: 'false' }).includeArchived).toBe(false);
+    expect(ListSensorsQuerySchema.parse({ includeArchived: 'true' }).includeArchived).toBe(true);
   });
 
   it('validates IngestWaterReadingSchema with idempotencyKey and unit checks', () => {

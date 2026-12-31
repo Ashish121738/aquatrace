@@ -9,6 +9,8 @@ import { EnvModule, APP_ENV } from './config/env.module';
 import type { AppEnv } from './config/env.schema';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { SensorsModule } from './sensors/sensors.module';
+import { SitesModule } from './sites/sites.module';
 
 @Module({
   imports: [
@@ -25,6 +27,8 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     AuthModule,
     OrganizationsModule,
+    SitesModule,
+    SensorsModule,
   ],
   controllers: [AppController],
   providers: [
