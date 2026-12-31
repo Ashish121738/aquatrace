@@ -270,6 +270,61 @@ export const WaterReadingSchema = z.object({
 });
 export type WaterReading = z.infer<typeof WaterReadingSchema>;
 
+export const IngestWaterReadingBodySchema = WaterReadingSchema.omit({
+  id: true,
+  organizationId: true,
+  ingestedAt: true,
+  archivedAt: true,
+})
+  .extend({
+    sensorId: UuidSchema.nullable().default(null),
+    qualityFlag: QualityFlagSchema.default('VALID'),
+    source: ReadingSourceSchema.default('SENSOR'),
+    idempotencyKey: z.string().trim().min(1).max(128).nullable().default(null),
+  })
+  .superRefine((data, ctx) => {
+    if (!isValidUnitForParameter(data.parameter, data.unit)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Unit is not valid for the selected water parameter',
+        path: ['unit'],
+      });
+    }
+    if (data.source === 'SENSOR' && data.sensorId === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'sensorId is required when source is SENSOR',
+        path: ['sensorId'],
+      });
+    }
+    if (data.source === 'MANUAL_LAB' && data.sensorId !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'sensorId must be null when source is MANUAL_LAB',
+        path: ['sensorId'],
+      });
+    }
+  });
+export type IngestWaterReadingBodyInput = z.infer<typeof IngestWaterReadingBodySchema>;
+
+export const ListReadingsQuerySchema = PaginationQuerySchema.extend({
+  siteId: UuidSchema.optional(),
+  sensorId: UuidSchema.optional(),
+  parameter: WaterParameterSchema.optional(),
+  qualityFlag: QualityFlagSchema.optional(),
+  source: ReadingSourceSchema.optional(),
+  from: IsoDateTimeSchema.optional(),
+  to: IsoDateTimeSchema.optional(),
+  includeArchived: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+}).refine((q) => !q.from || !q.to || new Date(q.from) <= new Date(q.to), {
+  message: 'from must be earlier than or equal to to',
+  path: ['from'],
+});
+export type ListReadingsQuery = z.infer<typeof ListReadingsQuerySchema>;
+
 export const IngestWaterReadingSchema = WaterReadingSchema.omit({
   id: true,
   ingestedAt: true,
@@ -303,6 +358,32 @@ export const TraceEventSchema = z.object({
 });
 export type TraceEvent = z.infer<typeof TraceEventSchema>;
 
+export const CreateTraceEventBodySchema = TraceEventSchema.omit({
+  id: true,
+  organizationId: true,
+  archivedAt: true,
+  createdAt: true,
+}).extend({
+  notes: z.string().trim().max(500).nullable().default(null),
+});
+export type CreateTraceEventBodyInput = z.infer<typeof CreateTraceEventBodySchema>;
+
+export const ListTraceEventsQuerySchema = PaginationQuerySchema.extend({
+  siteId: UuidSchema.optional(),
+  batchCode: z.string().trim().min(1).max(64).optional(),
+  eventType: TraceEventTypeSchema.optional(),
+  from: IsoDateTimeSchema.optional(),
+  to: IsoDateTimeSchema.optional(),
+  includeArchived: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+}).refine((q) => !q.from || !q.to || new Date(q.from) <= new Date(q.to), {
+  message: 'from must be earlier than or equal to to',
+  path: ['from'],
+});
+export type ListTraceEventsQuery = z.infer<typeof ListTraceEventsQuerySchema>;
+
 export const CreateTraceEventSchema = TraceEventSchema.omit({
   id: true,
   archivedAt: true,
@@ -331,6 +412,41 @@ export const AlertSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 });
 export type Alert = z.infer<typeof AlertSchema>;
+
+export const CreateAlertBodySchema = AlertSchema.omit({
+  id: true,
+  organizationId: true,
+  status: true,
+  acknowledgedAt: true,
+  resolvedAt: true,
+  archivedAt: true,
+  updatedAt: true,
+}).extend({
+  readingId: UuidSchema.nullable().default(null),
+});
+export type CreateAlertBodyInput = z.infer<typeof CreateAlertBodySchema>;
+
+export const UpdateAlertStatusBodySchema = z.object({
+  status: z.enum(['ACKNOWLEDGED', 'RESOLVED']),
+});
+export type UpdateAlertStatusBodyInput = z.infer<typeof UpdateAlertStatusBodySchema>;
+
+export const ListAlertsQuerySchema = PaginationQuerySchema.extend({
+  siteId: UuidSchema.optional(),
+  status: AlertStatusSchema.optional(),
+  severity: AlertSeveritySchema.optional(),
+  source: AlertSourceSchema.optional(),
+  from: IsoDateTimeSchema.optional(),
+  to: IsoDateTimeSchema.optional(),
+  includeArchived: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+}).refine((q) => !q.from || !q.to || new Date(q.from) <= new Date(q.to), {
+  message: 'from must be earlier than or equal to to',
+  path: ['from'],
+});
+export type ListAlertsQuery = z.infer<typeof ListAlertsQuerySchema>;
 
 export const CreateAlertSchema = AlertSchema.omit({
   id: true,

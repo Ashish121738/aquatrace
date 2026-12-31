@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   ApiErrorResponseSchema,
+  CreateAlertBodySchema,
   CreateAlertSchema,
   CreateMonitoringSiteBodySchema,
   CreateMonitoringSiteSchema,
   CreateOrganizationSchema,
   CreateSensorBodySchema,
   CreateSensorSchema,
+  CreateTraceEventBodySchema,
   CreateTraceEventSchema,
+  IngestWaterReadingBodySchema,
   IngestWaterReadingSchema,
+  ListAlertsQuerySchema,
+  ListReadingsQuerySchema,
   ListSensorsQuerySchema,
   ListSitesQuerySchema,
+  ListTraceEventsQuerySchema,
   MlAnomalyRequestSchema,
   MlAnomalyResponseSchema,
   MlForecastRequestSchema,
   MlForecastResponseSchema,
   PaginationQuerySchema,
   ServiceHealthSchema,
+  UpdateAlertStatusBodySchema,
   UpdateAlertStatusSchema,
   UpdateMonitoringSiteSchema,
   UpdateOrganizationSchema,
@@ -334,5 +341,115 @@ describe('ML inference contracts', () => {
       processedAt: NOW,
     });
     expect(res.points).toHaveLength(1);
+  });
+});
+
+describe('Milestone 5 body and query schemas', () => {
+  it('enforces source/sensorId rules on IngestWaterReadingBodySchema', () => {
+    expect(
+      IngestWaterReadingBodySchema.parse({
+        siteId: SITE_ID,
+        sensorId: SENSOR_ID,
+        parameter: 'PH',
+        value: 7.2,
+        unit: 'pH',
+        source: 'SENSOR',
+        recordedAt: NOW,
+      }).sensorId,
+    ).toBe(SENSOR_ID);
+
+    expect(() =>
+      IngestWaterReadingBodySchema.parse({
+        siteId: SITE_ID,
+        sensorId: null,
+        parameter: 'PH',
+        value: 7.2,
+        unit: 'pH',
+        source: 'SENSOR',
+        recordedAt: NOW,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      IngestWaterReadingBodySchema.parse({
+        siteId: SITE_ID,
+        sensorId: SENSOR_ID,
+        parameter: 'PH',
+        value: 7.2,
+        unit: 'pH',
+        source: 'MANUAL_LAB',
+        recordedAt: NOW,
+      }),
+    ).toThrow();
+
+    expect(
+      IngestWaterReadingBodySchema.parse({
+        siteId: SITE_ID,
+        sensorId: null,
+        parameter: 'PH',
+        value: 7.2,
+        unit: 'pH',
+        source: 'IMPORT',
+        recordedAt: NOW,
+      }).source,
+    ).toBe('IMPORT');
+  });
+
+  it('validates from/to range ordering on list query schemas', () => {
+    expect(() =>
+      ListReadingsQuerySchema.parse({
+        from: '2026-12-31T12:00:00Z',
+        to: '2026-12-31T10:00:00Z',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      ListAlertsQuerySchema.parse({
+        from: '2026-12-31T12:00:00Z',
+        to: '2026-12-31T10:00:00Z',
+      }),
+    ).toThrow();
+
+    expect(() =>
+      ListTraceEventsQuerySchema.parse({
+        from: '2026-12-31T12:00:00Z',
+        to: '2026-12-31T10:00:00Z',
+      }),
+    ).toThrow();
+
+    expect(
+      ListReadingsQuerySchema.parse({
+        from: '2026-12-31T10:00:00Z',
+        to: '2026-12-31T12:00:00Z',
+      }).page,
+    ).toBe(1);
+  });
+
+  it('validates CreateAlertBodySchema, UpdateAlertStatusBodySchema, and CreateTraceEventBodySchema', () => {
+    expect(
+      CreateAlertBodySchema.parse({
+        siteId: SITE_ID,
+        severity: 'MEDIUM',
+        source: 'THRESHOLD_RULE',
+        title: 'High chlorine',
+        description: 'Chlorine exceeded threshold.',
+        detectedAt: NOW,
+      }).readingId,
+    ).toBeNull();
+
+    expect(UpdateAlertStatusBodySchema.parse({ status: 'ACKNOWLEDGED' }).status).toBe(
+      'ACKNOWLEDGED',
+    );
+    expect(() => UpdateAlertStatusBodySchema.parse({ status: 'OPEN' })).toThrow();
+
+    expect(
+      CreateTraceEventBodySchema.parse({
+        batchCode: 'BATCH-1',
+        siteId: SITE_ID,
+        eventType: 'INTAKE',
+        volumeLiters: 100,
+        occurredAt: NOW,
+      }).notes,
+    ).toBeNull();
   });
 });
