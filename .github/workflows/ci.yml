@@ -106,7 +106,7 @@ jobs:
           chmod 644 "$CERT_DIR/server.crt"
           sudo chown 70:70 "$CERT_DIR/server.key" "$CERT_DIR/server.crt"
           docker network create aquatrace-ci-net
-          docker run -d --name aquatrace-pg-tls --network aquatrace-ci-net \
+          docker run -d --name aquatrace-pg-tls --network aquatrace-ci-net --network-alias pg-tls \
             -e POSTGRES_USER=aquatrace \
             -e POSTGRES_PASSWORD=aquatrace_ci \
             -e POSTGRES_DB=aquatrace \
@@ -123,6 +123,7 @@ jobs:
             sleep 1
           done
           docker exec -e PGPASSWORD=aquatrace_ci -e PGSSLMODE=require aquatrace-pg-tls psql -h 127.0.0.1 -U aquatrace -d aquatrace -c "SELECT 1" >/dev/null
+          docker run --rm --network aquatrace-ci-net -e PGPASSWORD=aquatrace_ci -e PGSSLMODE=require postgres:16-alpine psql -h pg-tls -U aquatrace -d aquatrace -c "SELECT 1" >/dev/null
           docker run -d --name aquatrace-api-smoke --network aquatrace-ci-net \
             -p 127.0.0.1:4000:4000 \
             -e NODE_ENV=production \
